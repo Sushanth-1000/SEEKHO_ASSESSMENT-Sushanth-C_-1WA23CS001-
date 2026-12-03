@@ -1,0 +1,21 @@
+{
+  "title": "Riya - quadratic by splitting the middle term",
+  "reading": {
+    "question": "Solve by factorisation: 2x^2 - 7x + 3 = 0",
+    "question_math": "2x^2 - 7x + 3 = 0",
+    "variable": "x",
+    "lines": [
+      "2x^2 - 7x + 3 = 0",
+      "2x^2 - 6x - x + 3 = 0",
+      "2x(x - 3) - 1(x + 3) = 0",
+      "(2x - 1)(x + 3) = 0",
+      "x = 1/2, x = -3"
+    ],
+    "first_wrong_guess": 3,
+    "teacher_note": {
+      "what_went_wrong": "Taking -1 common from (-x + 3) she wrote (x + 3) instead of (x - 3).",
+      "misconception": "sign inside the bracket when taking a negative number common",
+      "correct_line": "2x(x - 3) - 1(x - 3) = 0"
+    }
+  }
+}

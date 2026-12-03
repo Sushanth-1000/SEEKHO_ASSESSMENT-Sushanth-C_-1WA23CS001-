@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Galti Pakdo - find your own slip</title>
+<style>
+  :root {
+    --paper: #fbf8ef; --rule: #c9dcef; --margin: #e59a9a; --ink: #1d2f8c;
+    --text: #1f2430; --muted: #6b7280; --bg: #eef1f5; --card: #ffffff;
+    --ok: #15803d; --bad: #c2410c; --carry: #b45309; --accent: #4338ca;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--text); }
+  header { padding: 14px 22px; background: #1e1b4b; color: #fff; display: flex; align-items: center;
+           gap: 16px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 20px; letter-spacing: .3px; }
+  header .tag { color: #c7d2fe; font-size: 13px; }
+  header .right { margin-left: auto; display: flex; gap: 10px; align-items: center; font-size: 13px; }
+  select, button, input[type=text] { font: inherit; }
+  header select { padding: 4px 8px; border-radius: 6px; border: 0; }
+  .pill { padding: 3px 9px; border-radius: 99px; background: #312e81; color: #e0e7ff; }
+
+  main { max-width: 1200px; margin: 0 auto; padding: 18px; }
+  .start { background: var(--card); border-radius: 14px; padding: 22px; box-shadow: 0 1px 3px #0001; }
+  .start h2 { margin: 0 0 6px; font-size: 18px; }
+  .start p { margin: 0 0 16px; color: var(--muted); }
+  .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+  .choice { border: 2px dashed #c7cbd6; border-radius: 12px; padding: 14px; cursor: pointer; background: #fafbfc;
+            text-align: left; transition: border-color .15s; }
+  .choice:hover { border-color: var(--accent); }
+  .choice img { width: 100%; border-radius: 8px; display: block; margin-bottom: 8px; }
+  .choice b { display: block; }
+  .choice small { color: var(--muted); }
+  #file { display: none; }
+
+  .workspace { display: none; grid-template-columns: 1.05fr 1fr; gap: 18px; margin-top: 4px; }
+  @media (max-width: 860px) { .workspace { grid-template-columns: 1fr; } }
+  .panel { background: var(--card); border-radius: 14px; box-shadow: 0 1px 3px #0001; overflow: hidden;
+           display: flex; flex-direction: column; }
+  .panel h3 { margin: 0; padding: 12px 16px; font-size: 14px; text-transform: uppercase; letter-spacing: .6px;
+              color: var(--muted); border-bottom: 1px solid #eef0f3; display: flex; align-items: center; gap: 8px; }
+  .panel h3 .grow { flex: 1; }
+  .photo { max-height: 210px; object-fit: contain; background: #f4f4f4; width: 100%; display: block; }
+  .question { padding: 10px 16px 0; font-weight: 600; }
+
+  /* the notebook */
+  .notebook { position: relative; margin: 12px 16px 16px; background: var(--paper);
+              background-image: repeating-linear-gradient(to bottom, transparent 0 47px, var(--rule) 47px 48px);
+              border-radius: 8px; padding: 6px 0 6px 64px; min-height: 120px; }
+  .notebook::before { content: ""; position: absolute; left: 48px; top: 0; bottom: 0; width: 2px; background: var(--margin); }
+  .nline { position: relative; height: 48px; display: flex; align-items: center; gap: 12px; cursor: pointer;
+           font-family: "Ink Free", "Segoe Print", "Comic Sans MS", cursive; font-size: 22px; color: var(--ink);
+           padding-right: 12px; border-radius: 6px; transition: background .15s; }
+  .nline .num { position: absolute; left: -54px; width: 36px; text-align: right; font: 600 13px system-ui; color: #9aa3b2; }
+  .nline .mark { margin-left: auto; font: 600 12px system-ui; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+  .notebook.finding .nline:hover { background: #4338ca14; }
+  .nline.miss-above { background: #15803d12; }
+  .nline.miss-above .mark { color: var(--ok); }
+  .nline.miss-below { background: #b4530912; }
+  .nline.miss-below .mark { color: var(--carry); }
+  .nline.broken { background: #c2410c14; }
+  .nline.broken::after { content: ""; position: absolute; left: -10px; right: 0; top: 4px; bottom: 4px;
+                         border: 2.5px solid var(--bad); border-radius: 26px; pointer-events: none;
+                         transform: rotate(-.6deg); }
+  .nline.broken .mark { color: #fff; background: var(--bad); }
+  .nline.carried { opacity: .45; text-decoration: line-through 1px #b4530999; }
+  .nline.carried .mark { color: var(--carry); }
+  .nline.ok .mark { color: var(--ok); }
+  .nline.new { color: #0f766e; }
+  .nline.new .mark { color: #0f766e; }
+  .notebook:not(.finding) .nline { cursor: default; }
+  .method { font: 12px system-ui; color: var(--muted); padding: 0 16px 14px; }
+
+  /* tutor */
+  .ladder { display: flex; gap: 4px; padding: 10px 16px; border-bottom: 1px solid #eef0f3; align-items: center; }
+  .ladder span { flex: 1; height: 7px; border-radius: 4px; background: #e5e7eb; }
+  .ladder span.on { background: linear-gradient(90deg, #f59e0b, #ef4444); }
+  .ladder label { font-size: 12px; color: var(--muted); margin-right: 6px; white-space: nowrap; }
+  .chat { flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
+          min-height: 320px; max-height: 58vh; }
+  .msg { flex: none; max-width: 88%; padding: 10px 13px; border-radius: 14px; line-height: 1.45; font-size: 15px; white-space: pre-wrap; }
+  .msg.tutor { background: #eef2ff; border-bottom-left-radius: 4px; align-self: flex-start; }
+  .msg.tutor.k-praise, .msg.tutor.k-fixed, .msg.tutor.k-found { background: #ecfdf5; }
+  .msg.tutor.k-hint { background: #fff7ed; }
+  .msg.student { background: var(--accent); color: #fff; border-bottom-right-radius: 4px; align-self: flex-end; }
+  .msg .who { font-size: 11px; font-weight: 700; opacity: .6; display: block; margin-bottom: 2px; }
+  .compose { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid #eef0f3; flex-wrap: wrap; }
+  .compose input { flex: 1; min-width: 180px; padding: 10px 12px; border-radius: 10px; border: 1px solid #cfd4dc;
+                   font-family: "Ink Free", "Segoe Print", cursive, system-ui; font-size: 17px; }
+  .btn { padding: 10px 14px; border-radius: 10px; border: 0; background: var(--accent); color: #fff; cursor: pointer; font-weight: 600; }
+  .btn.soft { background: #e0e7ff; color: #312e81; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .keys { display: flex; gap: 6px; padding: 0 16px 12px; flex-wrap: wrap; }
+  .keys button { border: 1px solid #d5d9e0; background: #fff; border-radius: 7px; padding: 4px 10px; cursor: pointer; font-size: 15px; }
+
+  .summary { margin: 0 16px 14px; border-radius: 12px; padding: 14px; background: #f8fafc; border: 1px solid #e2e8f0; font-size: 14px; display: none; }
+  .summary h4 { margin: 0 0 8px; }
+  .summary .flag { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 700; }
+  .summary .flag.quick { background: #dcfce7; color: #166534; }
+  .summary .flag.support { background: #ffedd5; color: #9a3412; }
+  .summary dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 10px 0 0; }
+  .summary dt { color: var(--muted); }
+  .summary dd { margin: 0; }
+  .toolbar { display: flex; gap: 10px; margin-bottom: 12px; align-items: center; }
+  .toolbar .grow { flex: 1; }
+  .spinner { display: none; color: var(--muted); }
+  .err { color: #b91c1c; margin-top: 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Galti Pakdo</h1>
+  <span class="tag">Don't get the answer. Catch your own slip.</span>
+  <div class="right">
+    <label>Tutor language
+      <select id="lang"><option>English</option><option>Hindi</option><option>Kannada</option></select>
+    </label>
+    <span class="pill" id="status">checking...</span>
+  </div>
+</header>
+
+<main>
+  <section class="start" id="start">
+    <h2>Upload a photo of your question and your attempt</h2>
+    <p>I won't solve it for you. I'll help you find the exact line where your thinking slipped, and you'll fix it yourself.</p>
+    <div class="choices" id="choices">
+      <label class="choice" for="file">
+        <b>📷 Upload your notebook photo</b>
+        <small>JPG / PNG, one question per photo, clear and well lit</small>
+      </label>
+    </div>
+    <input type="file" id="file" accept="image/*" capture="environment">
+    <div class="spinner" id="spin">Reading your handwriting...</div>
+    <div class="err" id="err"></div>
+  </section>
+
+  <div class="toolbar" id="toolbar" style="display:none">
+    <button class="btn soft" onclick="location.reload()">← New question</button>
+    <span class="grow"></span>
+  </div>
+
+  <section class="workspace" id="ws">
+    <div class="panel">
+      <h3><span class="grow">Your notebook</span></h3>
+      <img class="photo" id="photo" alt="Your uploaded page">
+      <div class="question" id="question"></div>
+      <div class="notebook" id="nb"></div>
+      <div class="method" id="method"></div>
+    </div>
+
+    <div class="panel">
+      <h3><span class="grow">Tutor</span></h3>
+      <div class="ladder" id="ladder"><label>Help used</label></div>
+      <div class="chat" id="chat"></div>
+      <div class="summary" id="summary"></div>
+      <div class="compose">
+        <input type="text" id="say" placeholder="Type your rewritten line, or ask a question..." autocomplete="off">
+        <button class="btn" id="send">Send</button>
+        <button class="btn soft" id="stuck">I'm stuck</button>
+      </div>
+      <div class="keys" id="keys"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let S = null;              // current view from the server
+
+let busy = false;
+async function api(path, body, isForm) {
+  if (busy) throw new Error("busy");
+  busy = true;
+  try { return await call(path, body, isForm); } finally { busy = false; }
+}
+async function call(path, body, isForm) {
+  const r = await fetch(path, isForm ? { method: "POST", body } :
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.detail || ("Error " + r.status));
+  return j;
+}
+
+async function boot() {
+  const st = await fetch("/api/status").then(r => r.json());
+  $("status").textContent = st.llm ? "Vision: " + st.model : "Offline mode (samples only)";
+  const samples = await fetch("/api/samples").then(r => r.json());
+  for (const s of samples) {
+    const b = document.createElement("button");
+    b.className = "choice";
+    b.innerHTML = `<img src="${s.image}" alt=""><b>Sample: ${s.title}</b><small>A sample notebook page</small>`;
+    b.onclick = () => analyze({ sample: s.id }, s.image);
+    $("choices").appendChild(b);
+  }
+  "x ² ( ) − + = / √".split(" ").forEach(k => {
+    const b = document.createElement("button");
+    b.textContent = k;
+    b.onclick = () => { const i = $("say"); i.value += (k === "−" ? "-" : k); i.focus(); };
+    $("keys").appendChild(b);
+  });
+}
+
+$("file").onchange = (e) => {
+  const f = e.target.files[0];
+  if (f) analyze({ file: f }, URL.createObjectURL(f));
+};
+
+async function analyze({ sample, file }, imgUrl) {
+  $("err").textContent = ""; $("spin").style.display = "block";
+  const fd = new FormData();
+  if (sample) fd.append("sample", sample);
+  if (file) fd.append("file", file);
+  fd.append("language", $("lang").value);
+  try {
+    S = await api("/api/analyze", fd, true);
+    $("photo").src = imgUrl;
+    $("start").style.display = "none";
+    $("toolbar").style.display = "flex";
+    $("ws").style.display = "grid";
+    render();
+  } catch (e) { $("err").textContent = e.message; }
+  finally { $("spin").style.display = "none"; }
+}
+
+function render() {
+  $("question").textContent = S.question;
+  const nb = $("nb");
+  nb.className = "notebook" + (S.stage === "find" ? " finding" : "");
+  nb.innerHTML = "";
+  for (const l of S.lines) {
+    const d = document.createElement("div");
+    let cls = "nline", mark = "";
+    const taps = S.taps || {};
+    if (S.stage === "find" && taps[l.n] === "above") { cls += " miss-above"; mark = "✓ fine"; }
+    if (S.stage === "find" && taps[l.n] === "below") { cls += " miss-below"; mark = "carried a mistake"; }
+    if (l.state === "broken") { cls += " broken"; mark = "slipped here"; }
+    if (l.state === "carried") { cls += " carried"; mark = "follows the slip"; }
+    if (l.state === "ok") { cls += " ok"; mark = "✓"; }
+    d.className = cls;
+    d.innerHTML = `<span class="num">${l.n}</span><span></span><span class="mark">${mark}</span>`;
+    d.children[1].textContent = l.text;
+    if (S.stage === "find") d.onclick = () => tap(l.n);
+    nb.appendChild(d);
+  }
+  for (const w of S.work) {
+    const d = document.createElement("div");
+    d.className = "nline new";
+    d.innerHTML = `<span class="num">✎</span><span></span><span class="mark">your fix ✓</span>`;
+    d.children[1].textContent = w;
+    nb.appendChild(d);
+  }
+  $("method").textContent = S.stage === "find" ? "Tap a line to point at it." :
+    S.method === "sympy" ? "Checked line by line with SymPy (exact algebra), not guessed by the AI." :
+    S.method === "llm" ? "Couldn't check this one with algebra, so the AI's reading was used." : "";
+
+  const lad = $("ladder"); lad.querySelectorAll("span").forEach(x => x.remove());
+  S.ladder.forEach((_, i) => { const s = document.createElement("span");
+    if (i < S.hint_level) s.className = "on"; s.title = S.ladder[i]; lad.appendChild(s); });
+
+  const chat = $("chat"); chat.innerHTML = "";
+  for (const m of S.history) {
+    const d = document.createElement("div");
+    d.className = "msg " + m.role + " k-" + (m.kind || "none");
+    d.innerHTML = `<span class="who">${m.role === "tutor" ? "Tutor" : "You"}</span>`;
+    d.appendChild(document.createTextNode(m.text));
+    chat.appendChild(d);
+  }
+  chat.scrollTop = chat.scrollHeight;
+
+  const done = S.stage === "done";
+  $("say").disabled = $("send").disabled = done;
+  $("stuck").style.display = (S.stage === "find" || S.stage === "fix" || S.stage === "finish") ? "" : "none";
+  $("stuck").textContent = S.stage === "find" ? "I can't find it" : "I'm stuck";
+  $("say").placeholder = S.stage === "find" ? "Tap a line on the left (or type its number)" :
+    S.stage === "fix" ? `Rewrite line ${S.first_wrong} correctly...` :
+    S.stage === "finish" ? "Write your next line..." :
+    S.stage === "reflect" ? "Your rule, in your own words..." : "Done!";
+
+  const sm = S.summary, box = $("summary");
+  if (sm) {
+    box.style.display = "block";
+    box.innerHTML = `<h4>Session summary <span class="flag ${sm.teacher_flag ? "support" : "quick"}">${sm.profile}</span></h4>
+      <dl><dt>Slipped on</dt><dd>${sm.broken_line ? "line " + sm.broken_line : "none"}</dd>
+      <dt>Mistake type</dt><dd></dd>
+      <dt>Finding it</dt><dd>${sm.found_by} (${sm.wrong_taps} wrong taps)</dd>
+      <dt>Hints used</dt><dd>${sm.hints_used} of ${S.ladder.length}</dd>
+      <dt>Tries to fix</dt><dd>${sm.fix_tries}</dd>
+      <dt>Time</dt><dd>${sm.minutes} min</dd>
+      <dt>Mistake diary</dt><dd></dd></dl>
+      ${sm.teacher_flag ? '<p style="margin:10px 0 0;color:#9a3412">Flagged for the teacher: give 2 more practice questions on this mistake.</p>' : ""}`;
+    const dds = box.querySelectorAll("dd");
+    dds[1].textContent = sm.misconception || "-";
+    dds[6].textContent = sm.diary || "(not written yet)";
+  } else box.style.display = "none";
+}
+
+async function tap(n) {
+  S = await api("/api/tap", { session: S.session, line: n });
+  render();
+}
+
+async function send() {
+  const t = $("say").value.trim();
+  if (!t || busy) return;
+  $("say").value = ""; $("send").disabled = true;
+  try { S = await api("/api/message", { session: S.session, text: t }); render(); }
+  catch (e) { if (e.message !== "busy") alert(e.message); }
+  finally { $("send").disabled = S && S.stage === "done"; $("say").focus(); }
+}
+
+$("send").onclick = send;
+$("say").addEventListener("keydown", e => { if (e.key === "Enter") send(); });
+$("stuck").onclick = async () => { S = await api("/api/show", { session: S.session, text: "" }); render(); };
+$("lang").onchange = async () => { if (S) S = await api("/api/language", { session: S.session, language: $("lang").value }); };
+
+boot();
+</script>
+</body>
+</html>

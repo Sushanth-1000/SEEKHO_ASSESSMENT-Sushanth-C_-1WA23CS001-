@@ -1,0 +1,21 @@
+{
+  "title": "Arjun - linear equation with brackets",
+  "reading": {
+    "question": "Solve: 5x - 3(x - 4) = 20",
+    "question_math": "5x - 3(x - 4) = 20",
+    "variable": "x",
+    "lines": [
+      "5x - 3(x - 4) = 20",
+      "5x - 3x - 12 = 20",
+      "2x - 12 = 20",
+      "2x = 32",
+      "x = 16"
+    ],
+    "first_wrong_guess": 2,
+    "teacher_note": {
+      "what_went_wrong": "-3 times -4 was written as -12 instead of +12.",
+      "misconception": "negative times negative when opening brackets",
+      "correct_line": "5x - 3x + 12 = 20"
+    }
+  }
+}
