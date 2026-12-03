@@ -169,11 +169,12 @@
 const $ = (id) => document.getElementById(id);
 let S = null;              // current view from the server
 
-let busy = false;
+let busy = false, LIVE = false;
 async function api(path, body, isForm) {
   if (busy) throw new Error("busy");
-  busy = true;
-  try { return await call(path, body, isForm); } finally { busy = false; }
+  busy = true; $("send").textContent = "…"; document.body.style.cursor = "progress";
+  try { return await call(path, body, isForm); }
+  finally { busy = false; $("send").textContent = "Send"; document.body.style.cursor = ""; }
 }
 async function call(path, body, isForm) {
   const r = await fetch(path, isForm ? { method: "POST", body } :
@@ -185,6 +186,7 @@ async function call(path, body, isForm) {
 
 async function boot() {
   const st = await fetch("/api/status").then(r => r.json());
+  LIVE = st.llm;
   $("status").textContent = st.llm ? "Vision: " + st.model : "Offline mode (samples only)";
   const samples = await fetch("/api/samples").then(r => r.json());
   for (const s of samples) {
@@ -208,9 +210,11 @@ $("file").onchange = (e) => {
 };
 
 async function analyze({ sample, file }, imgUrl) {
+  if (busy) return;                       // already reading a page: ignore extra clicks
   $("err").textContent = ""; $("spin").style.display = "block";
+  $("spin").textContent = LIVE ? "Reading your handwriting with the vision model (10-30 s)..." : "Opening the notebook...";
   const fd = new FormData();
-  if (sample) fd.append("sample", sample);
+  if (sample) { fd.append("sample", sample); fd.append("live", LIVE ? "true" : "false"); }
   if (file) fd.append("file", file);
   fd.append("language", $("lang").value);
   try {

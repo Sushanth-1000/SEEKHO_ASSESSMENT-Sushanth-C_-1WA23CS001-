@@ -106,7 +106,7 @@ tests/test_app.py    checker, both student journeys, leak guard, API
 Built by me. AI coding assistants were used while writing code, as the brief allows. Open-source libraries used:
 - [FastAPI](https://fastapi.tiangolo.com/) and [Uvicorn](https://www.uvicorn.org/): web server
 - [SymPy](https://www.sympy.org/): exact algebra for checking steps
-- [OpenAI Python SDK](https://github.com/openai/openai-python): used as a client for Gemini's OpenAI-compatible API
+- [HTTPX](https://www.python-httpx.org/): calls Gemini through its OpenAI-compatible API
 - [Pillow](https://python-pillow.org/): drawing the sample notebook pages
-- [python-dotenv](https://github.com/theskumar/python-dotenv), [pytest](https://pytest.org/), [httpx](https://www.python-httpx.org/)
-- Vision model: Google Gemini (free tier) via its [OpenAI-compatible endpoint](https://ai.google.dev/gemini-api/docs/openai)
+- [python-dotenv](https://github.com/theskumar/python-dotenv), [pytest](https://pytest.org/)
+- Vision model: Google Gemini free tier (`gemini-3.5-flash`, falling back to `gemini-3.5-flash-lite`, `gemini-flash-lite-latest`, then Gemma 4 when a model is busy or out of quota) via its [OpenAI-compatible endpoint](https://ai.google.dev/gemini-api/docs/openai)

@@ -11,30 +11,62 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import os
 import re
+import time
 
 from dotenv import load_dotenv
 
 load_dotenv()
+log = logging.getLogger("galti_pakdo.llm")
 
-BASE_URL = os.getenv("LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
-MODEL = os.getenv("LLM_MODEL", "gemini-flash-latest")
+BASE_URL = os.getenv("LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/").rstrip("/")
+MODEL = os.getenv("LLM_MODEL", "gemini-3.5-flash")
+# Free-tier models get busy (HTTP 503/429); try these next, in order.
+FALLBACK_MODELS = [m for m in os.getenv(
+    "LLM_FALLBACK_MODELS", "gemini-3.5-flash-lite,gemini-flash-lite-latest,gemma-4-26b-a4b-it").split(",") if m and m != MODEL]
 API_KEY = os.getenv("LLM_API_KEY") or os.getenv("GEMINI_API_KEY") or ""
-
-_client = None
 
 
 def available() -> bool:
     return bool(API_KEY)
 
 
-def client():
-    global _client
-    if _client is None:
-        from openai import OpenAI
-        _client = OpenAI(api_key=API_KEY, base_url=BASE_URL, timeout=90)
-    return _client
+def _chat(messages: list, temperature: float, timeout: float = 90) -> str:
+    """POST /chat/completions on any OpenAI-compatible API, with retries and model fallback.
+
+    Plain HTTP (httpx) instead of the openai SDK: fewer dependencies, and no compiled
+    extensions for Windows application-control policies to block.
+    """
+    import httpx
+
+    last_err = None
+    for model in [MODEL, *FALLBACK_MODELS]:
+        for attempt in range(2):
+            t0 = time.time()
+            try:
+                r = httpx.post(
+                    f"{BASE_URL}/chat/completions",
+                    headers={"Authorization": f"Bearer {API_KEY}"},
+                    json={"model": model, "messages": messages, "temperature": temperature},
+                    timeout=timeout,
+                )
+            except httpx.HTTPError as e:
+                last_err = e
+                log.warning("LLM %s attempt %d failed after %.1fs: %s", model, attempt + 1, time.time() - t0, e)
+                time.sleep(1.5)
+                continue
+            log.warning("LLM %s -> HTTP %d in %.1fs", model, r.status_code, time.time() - t0)
+            if r.status_code == 200:
+                return r.json()["choices"][0]["message"]["content"]
+            last_err = RuntimeError(f"{model}: HTTP {r.status_code} {r.text[:200]}")
+            if r.status_code in (401, 403):
+                raise last_err                      # bad key: no point retrying
+            if r.status_code in (404, 429) or r.status_code >= 500:
+                break                               # unavailable / quota used up / overloaded: next model
+            time.sleep(1.5)
+    raise last_err
 
 
 def _extract_json(text: str) -> dict:
@@ -74,18 +106,14 @@ Rules:
 
 def read_notebook(image_bytes: bytes, mime: str = "image/jpeg") -> dict:
     b64 = base64.b64encode(image_bytes).decode()
-    resp = client().chat.completions.create(
-        model=MODEL,
-        temperature=0,
-        messages=[{
-            "role": "user",
-            "content": [
-                {"type": "text", "text": READ_PROMPT},
-                {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}},
-            ],
-        }],
-    )
-    data = _extract_json(resp.choices[0].message.content)
+    content = _chat(temperature=0, timeout=45, messages=[{
+        "role": "user",
+        "content": [
+            {"type": "text", "text": READ_PROMPT},
+            {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}},
+        ],
+    }])
+    data = _extract_json(content)
     data["lines"] = [str(l) for l in data.get("lines") or [] if str(l).strip()]
     return data
 
@@ -96,6 +124,7 @@ HARD RULES:
 - Never give the final answer. Never write the corrected line for them.
 - Never solve the question. Ask ONE question or give ONE nudge per reply.
 - Keep replies under 60 words.
+- Plain text only: no LaTeX, no $ signs, no markdown.
 - Reply in {language}. If the language is Hindi or Kannada, write in that script but keep the maths in plain symbols.
 """
 
@@ -111,5 +140,6 @@ def tutor_reply(language: str, context: str, draft: str, student_said: str | Non
             f"do not add more help than it contains):\n{draft}"
         )},
     ]
-    resp = client().chat.completions.create(model=MODEL, temperature=0.4, messages=msgs)
-    return resp.choices[0].message.content.strip()
+    out = _chat(msgs, temperature=0.4, timeout=40)
+    out = out.replace("$", "").replace("**", "")          # the UI shows plain text, not LaTeX/markdown
+    return re.sub(r"\n{3,}", "\n\n", out).strip()

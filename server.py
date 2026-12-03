@@ -63,10 +63,15 @@ async def analyze(file: UploadFile | None = File(None), sample: str | None = For
         path = SAMPLES / f"{Path(sample).name}.json"
         if not path.exists():
             raise HTTPException(404, "Unknown sample")
-        if live and llm.available():
-            img = (ROOT / "static" / "samples" / f"{path.stem}.png").read_bytes()
-            reading = llm.read_notebook(img, "image/png")
-        else:
+        reading = None
+        if llm.available() and live:
+            # Read the sample photo for real; fall back to the saved transcription if the API is busy.
+            try:
+                img = (ROOT / "static" / "samples" / f"{path.stem}.png").read_bytes()
+                reading = llm.read_notebook(img, "image/png")
+            except Exception:  # noqa: BLE001
+                reading = None
+        if not reading or not reading.get("lines"):
             reading = json.loads(path.read_text(encoding="utf-8"))["reading"]
     elif file is not None:
         if not llm.available():
